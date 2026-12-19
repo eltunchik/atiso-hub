@@ -1,4 +1,4 @@
-name: ATISO Connection Test
+name: ATISO Connection Test v2
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 5
 
     steps:
@@ -21,14 +21,24 @@ jobs:
           python-version: "3.12"
 
       - name: Install libraries
-        run: pip install requests beautifulsoup4
+        run: python -m pip install requests beautifulsoup4 truststore
 
       - name: Check ATISO schedule
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
         run: |
           python - <<'PY'
+          import truststore
+          truststore.inject_into_ssl()
+
           import requests
           from bs4 import BeautifulSoup
           import re
+
+          print("ATISO HUB 2.0")
+          print("Проверка подключения...")
+          print("Системные сертификаты Windows подключены")
 
           url = "https://atiso.ru/students/rasp/"
 
@@ -40,8 +50,6 @@ jobs:
               "arFilter_308_MAX": "",
               "set_filter": "Показать"
           }
-
-          print("Проверяем подключение к АТиСО...")
 
           response = requests.get(
               url,
@@ -59,6 +67,8 @@ jobs:
               "html.parser"
           )
 
+          print("Подключение к АТиСО успешно!")
+
           tables = soup.find_all("table")
 
           print("Найдено таблиц:", len(tables))
@@ -69,16 +79,36 @@ jobs:
           )
 
           if group_select:
-              groups = [
-                  option for option in
-                  group_select.find_all("option")
-                  if option.get("value", "").isdigit()
-              ]
+              groups = []
+
+              for option in group_select.find_all("option"):
+                  value = option.get("value", "").strip()
+                  name = option.get_text(" ", strip=True)
+
+                  if value.isdigit() and name:
+                      groups.append({
+                          "id": value,
+                          "name": name
+                      })
+
               print("Найдено групп:", len(groups))
+              print("Первые 10 групп:")
+
+              for group in groups[:10]:
+                  print(group["name"])
+
           else:
               print("Список групп не найден")
+              print("Доступные фильтры:")
+
+              for select in soup.find_all("select"):
+                  print(
+                      select.get("name"),
+                      len(select.find_all("option"))
+                  )
 
           lessons = 0
+          rooms = 0
 
           for table in tables:
               text = table.get_text(" ", strip=True).lower()
@@ -94,15 +124,34 @@ jobs:
 
                   time_text = cells[0].get_text(" ", strip=True)
 
-                  if len(re.findall(r"\d{1,2}:\d{2}", time_text)) >= 2:
-                      lessons += 1
+                  times = re.findall(
+                      r"\d{1,2}:\d{2}",
+                      time_text
+                  )
 
+                  if len(times) < 2:
+                      continue
+
+                  lessons += 1
+
+                  room = cells[5].get_text(" ", strip=True)
+
+                  if room:
+                      rooms += 1
+
+          print("---------------------------")
+          print("Группа: 01-ЭКО-2531")
           print("Найдено занятий:", lessons)
+          print("Занятий с аудиторией:", rooms)
+          print("---------------------------")
 
           if lessons == 0:
               raise RuntimeError(
-                  "Не удалось обнаружить занятия в таблице"
+                  "Расписание не обнаружено"
               )
 
-          print("SUCCESS! Расписание доступно!")
+          print("SUCCESS!")
+          print("Расписание успешно получено!")
+          print("ATISO HUB готов к следующему этапу!")
+
           PY

@@ -1,0 +1,108 @@
+name: ATISO Connection Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install libraries
+        run: pip install requests beautifulsoup4
+
+      - name: Check ATISO schedule
+        run: |
+          python - <<'PY'
+          import requests
+          from bs4 import BeautifulSoup
+          import re
+
+          url = "https://atiso.ru/students/rasp/"
+
+          params = {
+              "arFilter_239": "3077291661",
+              "arFilter_246": "",
+              "arFilter_247": "",
+              "arFilter_308_MIN": "",
+              "arFilter_308_MAX": "",
+              "set_filter": "Показать"
+          }
+
+          print("Проверяем подключение к АТиСО...")
+
+          response = requests.get(
+              url,
+              params=params,
+              timeout=30
+          )
+
+          print("HTTP статус:", response.status_code)
+          print("Размер страницы:", len(response.content))
+
+          response.raise_for_status()
+
+          soup = BeautifulSoup(
+              response.content,
+              "html.parser"
+          )
+
+          tables = soup.find_all("table")
+
+          print("Найдено таблиц:", len(tables))
+
+          group_select = soup.find(
+              "select",
+              attrs={"name": "arFilter_239"}
+          )
+
+          if group_select:
+              groups = [
+                  option for option in
+                  group_select.find_all("option")
+                  if option.get("value", "").isdigit()
+              ]
+              print("Найдено групп:", len(groups))
+          else:
+              print("Список групп не найден")
+
+          lessons = 0
+
+          for table in tables:
+              text = table.get_text(" ", strip=True).lower()
+
+              if "дисциплин" not in text:
+                  continue
+
+              for row in table.find_all("tr"):
+                  cells = row.find_all("td")
+
+                  if len(cells) < 6:
+                      continue
+
+                  time_text = cells[0].get_text(" ", strip=True)
+
+                  if len(re.findall(r"\d{1,2}:\d{2}", time_text)) >= 2:
+                      lessons += 1
+
+          print("Найдено занятий:", lessons)
+
+          if lessons == 0:
+              raise RuntimeError(
+                  "Не удалось обнаружить занятия в таблице"
+              )
+
+          print("SUCCESS! Расписание доступно!")
+          PY

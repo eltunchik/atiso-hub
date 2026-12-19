@@ -68,7 +68,25 @@ jobs:
           )
 
           print("Подключение к АТиСО успешно!")
+          print("===== ДИАГНОСТИКА =====")
 
+          print("Заголовок страницы:")
+          print(soup.title.get_text(strip=True) if soup.title else "Нет")
+
+          print("Тип содержимого:")
+          print(response.headers.get("Content-Type"))
+
+          print("Количество перенаправлений:")
+          print(len(response.history))
+
+          print("Начало текста страницы:")
+          text = soup.get_text(" ", strip=True)
+          print(text[:1500])
+
+          print("Количество скриптов:")
+          print(len(soup.find_all("script")))
+
+          print("===== КОНЕЦ ДИАГНОСТИКИ =====")
           tables = soup.find_all("table")
 
           print("Найдено таблиц:", len(tables))
